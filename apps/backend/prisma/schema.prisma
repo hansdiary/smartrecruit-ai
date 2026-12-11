@@ -1,0 +1,255 @@
+// SmartRecruit AI — schéma Prisma (fondations + Module A)
+// Les entités des modules suivants (job_offers, applications, ...) s'ajouteront ici.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── Enums ───────────────────────────
+
+enum RoleKey {
+  SUPER_ADMIN
+  COMPANY_ADMIN
+  RECRUITER
+  HIRING_MANAGER
+  CANDIDATE
+}
+
+/// Type de compte : détermine comment le rôle est résolu.
+/// PLATFORM  -> rôle SUPER_ADMIN
+/// COMPANY   -> rôle porté par organization_members
+/// CANDIDATE -> rôle CANDIDATE
+enum AccountType {
+  PLATFORM
+  COMPANY
+  CANDIDATE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MemberStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum LoginFailureReason {
+  UNKNOWN_USER
+  BAD_PASSWORD
+  EMAIL_NOT_VERIFIED
+  ACCOUNT_SUSPENDED
+  ORGANIZATION_SUSPENDED
+}
+
+// ─────────────────────── RBAC ───────────────────────
+
+model Role {
+  id          String           @id @default(uuid())
+  key         RoleKey          @unique
+  name        String
+  description String?
+  permissions RolePermission[]
+  members     OrganizationMember[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  /// ex: "users:read", "jobs:write"
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ─────────────────────── Multi-tenant ───────────────────────
+
+model Plan {
+  id            String         @id @default(uuid())
+  code          String         @unique // FREE, PRO, ...
+  name          String
+  priceCents    Int            @default(0)
+  maxJobOffers  Int?           // null = illimité
+  maxMembers    Int?
+  aiEnabled     Boolean        @default(false)
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Organization {
+  id            String             @id @default(uuid())
+  name          String
+  slug          String             @unique
+  status        OrganizationStatus @default(ACTIVE)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  members       OrganizationMember[]
+  subscriptions Subscription[]
+  auditLogs     AuditLog[]
+
+  @@map("organizations")
+}
+
+model Subscription {
+  id             String             @id @default(uuid())
+  organizationId String
+  planId         String
+  status         SubscriptionStatus @default(ACTIVE)
+  startedAt      DateTime           @default(now())
+  endsAt         DateTime?
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan           Plan               @relation(fields: [planId], references: [id])
+
+  @@index([organizationId, status])
+  @@map("subscriptions")
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  roleId         String
+  status         MemberStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role         @relation(fields: [roleId], references: [id])
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+// ─────────────────────── Utilisateurs & auth ───────────────────────
+
+model User {
+  id              String       @id @default(uuid())
+  email           String       @unique // stocké en minuscules
+  passwordHash    String
+  firstName       String
+  lastName        String
+  accountType     AccountType
+  status          UserStatus   @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  memberships     OrganizationMember[]
+  sessions        Session[]
+  loginHistory    LoginHistory[]
+  authTokens      AuthToken[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+/// Une ligne = un refresh token émis. `familyId` regroupe la chaîne de rotation d'une connexion.
+/// Si un token déjà utilisé est présenté (replay), toute la famille est révoquée.
+model Session {
+  id           String    @id @default(uuid()) // = jti du refresh token
+  familyId     String
+  userId       String
+  tokenHash    String    // sha256 du refresh token
+  userAgent    String?
+  ipAddress    String?
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Tokens à usage unique (vérification email, reset mot de passe). Seul le hash est stocké.
+model AuthToken {
+  id         String       @id @default(uuid())
+  userId     String
+  purpose    TokenPurpose
+  tokenHash  String       @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime     @default(now())
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("auth_tokens")
+}
+
+model LoginHistory {
+  id         String              @id @default(uuid())
+  userId     String?
+  email      String
+  success    Boolean
+  reason     LoginFailureReason?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime            @default(now())
+  user       User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([email, createdAt])
+  @@map("login_history")
+}
+
+model AuditLog {
+  id             String        @id @default(uuid())
+  actorUserId    String?
+  organizationId String?
+  action         String        // ex: "auth.register_company"
+  entityType     String?
+  entityId       String?
+  metadata       Json?
+  ipAddress      String?
+  createdAt      DateTime      @default(now())
+  actor          User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}

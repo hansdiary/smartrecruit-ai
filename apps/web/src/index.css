@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Palette « port d'attache » : bleu harbor profond (#16324F) pour la structure,
+ * vert pin (#2E8B6E) réservé à ce qui fait avancer un recrutement.
+ */
+@layer base {
+  :root {
+    --background: 210 20% 97%;
+    --foreground: 211 40% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 211 40% 14%;
+    --harbor: 210 56% 20%;
+    --harbor-foreground: 205 40% 94%;
+    --primary: 210 56% 20%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 22% 93%;
+    --secondary-foreground: 211 40% 18%;
+    --muted: 210 22% 93%;
+    --muted-foreground: 212 14% 40%;
+    --accent: 158 34% 92%;
+    --accent-foreground: 160 51% 22%;
+    --pine: 160 50% 36%;
+    --pine-soft: 153 48% 66%;
+    --destructive: 17 88% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 20% 88%;
+    --input: 210 20% 84%;
+    --ring: 160 50% 36%;
+    --radius: 0.5rem;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: 210 43% 8%;
+    --foreground: 205 30% 92%;
+    --card: 210 38% 12%;
+    --card-foreground: 205 30% 92%;
+    --harbor: 210 45% 14%;
+    --harbor-foreground: 205 40% 94%;
+    --primary: 153 48% 62%;
+    --primary-foreground: 210 50% 10%;
+    --secondary: 210 30% 18%;
+    --secondary-foreground: 205 30% 92%;
+    --muted: 210 30% 16%;
+    --muted-foreground: 210 15% 66%;
+    --accent: 160 35% 18%;
+    --accent-foreground: 153 48% 74%;
+    --pine: 153 48% 58%;
+    --pine-soft: 153 48% 66%;
+    --destructive: 15 80% 58%;
+    --destructive-foreground: 210 50% 8%;
+    --border: 210 28% 22%;
+    --input: 210 28% 26%;
+    --ring: 153 48% 58%;
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'ss01';
+  }
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
