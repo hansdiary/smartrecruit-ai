@@ -26,7 +26,7 @@ npm run prisma:seed                        # rôles, permissions, forfaits, supe
 cd ../..
 
 npm run dev:api                            # http://localhost:3000/api — Swagger : /api/docs
-npm run dev:web                            # http://localhost:5173
+npm run dev:web                            # http://localhost:5173 (Vite relaie /api vers l'API sur :3000)
 ```
 
 Les emails (confirmation, mot de passe oublié) arrivent dans **Mailpit** : http://localhost:8025.
